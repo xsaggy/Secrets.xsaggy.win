@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xsaggy's secrets</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Open+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; background: #000; color: #fff; font: 16px/1.5 "Open Sans", sans-serif; overflow-wrap: anywhere; }
+.wrap { max-width: 560px; margin: auto; padding: 24px 18px 48px; }
+#app { background: linear-gradient(#d51c1c, #000 460px); min-height: 100vh; }
+h1, h2 { font: 600 1.8rem/1.25 Fraunces, serif; margin: 24px 0 0; }
+input, textarea { width: 100%; padding: 10px; font: inherit; color: #fff; background: transparent; border: 1px solid #777; border-radius: 8px; }
+label { display: block; margin-top: 12px; }
+button { font: inherit; color: #fff; background: transparent; border: 1px solid #fff; border-radius: 8px; padding: 10px 16px; margin-top: 16px; cursor: pointer; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 48px 0 32px; text-align: center; font-size: .9rem; }
+th, td { border: 1px solid #fff; padding: 10px 4px; }
+thead th { border-left: 0; border-right: 0; }
+td input { border: 0; padding: 0; text-align: center; font-size: .85rem; }
+.card { display: block; width: 100%; text-align: left; border-width: 2px; border-radius: 18px; padding: 18px; }
+.card b { display: block; font-size: 1.3rem; }
+.card:disabled { opacity: .55; cursor: default; }
+#view { position: fixed; inset: 0; overflow: auto; background: #000; }
+#text { white-space: pre-wrap; }
+.comment { border-top: 1px solid #444; padding: 10px 0; white-space: pre-wrap; }
+.in { animation: in .6s ease-out both; }
+@keyframes in { from { opacity: 0; transform: translateX(-32px); } }
+#more { transition: opacity .6s, visibility .6s; }
+#more.wait { opacity: 0; visibility: hidden; }
+</style>
+</head>
+<body>
+<div id="auth" class="wrap">
+  <h1>Secrets</h1>
+  <button type="button" id="tab-login">Login</button>
+  <button type="button" id="tab-register">Register</button>
+  <form id="form">
+    <label>Name<input name="name" autocomplete="username" required minlength="3" maxlength="30"></label>
+    <label class="reg" hidden>Email<input name="email" type="email" disabled required></label>
+    <label>Password<input name="password" type="password" required maxlength="100"></label>
+    <label class="reg" hidden>Confirm password<input name="confirm" type="password" disabled required maxlength="100"></label>
+    <button id="go">Login</button>
+  </form>
+  <p id="msg" role="status"></p>
+</div>
+
+<div id="app" hidden><div class="wrap">
+  <h1 class="in">Welcome to Xsaggy's secrets.</h1>
+  <h1 class="in" style="animation-delay:.2s">If you're seeing this, you're more than welcome.</h1>
+  <table class="in" style="animation-delay:.4s">
+    <thead><tr><th>Your name:</th><th>Your rank:</th><th>Posting as:</th></tr></thead>
+    <tbody><tr><td id="me"></td><td id="rank"></td><td><input class="nick" maxlength="30" placeholder="Don't use your real name" aria-label="Posting as"></td></tr></tbody>
+  </table>
+  <div id="more" class="wait">
+    <p>Start reading secrets.</p>
+    <p>Quick reminder: You can only view secrets from your rank to below.</p>
+    <div id="list"></div>
+    <button id="out">Log out</button>
+  </div>
+</div></div>
+
+<div id="view" hidden><div class="wrap">
+  <button id="back">Back</button>
+  <h2 id="title"></h2>
+  <p id="text"></p>
+  <h2>Comments</h2>
+  <div id="comments"></div>
+  <form id="post">
+    <label>Post as<input class="nick" maxlength="30" placeholder="Don't use your real name"></label>
+    <label>Content<textarea id="content" rows="3" maxlength="500" required></textarea></label>
+    <small>Empty "Post as" uses your account name. Xsaggy can always see who posted.</small><br>
+    <button>Post</button>
+    <p id="note" role="status"></p>
+  </form>
+</div></div>
+
+<script>
+const API = "https://register-n-login.giambstheo.workers.dev";
+const RANKS = { 1: "Trusted", 2: "Friend", 3: "Xsaggy's favourite people" };
+const $ = (id) => document.getElementById(id);
+const nicks = document.querySelectorAll(".nick");
+let mode = "login", current = 0, account = "";
+
+function add(parent, tag, text) {
+  const element = parent.appendChild(document.createElement(tag));
+  element.textContent = text;
+  return element;
+}
+
+function logout() {
+  localStorage.removeItem("token");
+  localStorage.removeItem("nick");
+  location.reload();
+}
+
+async function call(path, body) {
+  const response = await fetch(API + path, {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token")}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json();
+  if (response.status === 401 && path !== "/login") logout();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+async function start() {
+  const data = await call("/secrets");
+  account = data.name;
+  $("me").textContent = data.name;
+  $("rank").textContent = RANKS[data.rank];
+  nicks.forEach((input) => (input.value = localStorage.getItem("nick") || ""));
+  $("list").replaceChildren();
+  if (!data.secrets.length) add($("list"), "p", "No secrets yet.");
+  data.secrets.forEach((secret) => {
+    const card = add($("list"), "button", "");
+    card.className = "card";
+    add(card, "b", secret.locked ? "Not available" : secret.title);
+    add(card, "span", secret.locked ? "You do not have the rank needed for this secret" : "Tap to read the entire secret");
+    card.disabled = !!secret.locked;
+    card.onclick = () => open_(secret.id).catch((error) => alert(error.message));
+  });
+  $("auth").hidden = true;
+  $("app").hidden = false;
+  const events = ["pointerdown", "touchmove", "wheel", "scroll", "keydown"];
+  const reveal = () => {
+    $("more").classList.remove("wait");
+    events.forEach((name) => removeEventListener(name, reveal));
+  };
+  events.forEach((name) => addEventListener(name, reveal, { passive: true }));
+}
+
+async function open_(id) {
+  const data = await call(`/secrets/${id}`);
+  current = id;
+  $("title").textContent = data.title;
+  $("text").textContent = data.body;
+  $("comments").replaceChildren();
+  data.comments.forEach((c) => {
+    const box = add($("comments"), "div", "");
+    box.className = "comment";
+    add(box, "b", c.rank ? `${c.name} (${RANKS[c.rank]})` : c.name);
+    add(box, "div", c.body);
+  });
+  $("view").hidden = false;
+  document.body.style.overflow = "hidden";
+}
+
+nicks.forEach((input) => (input.oninput = () => {
+  localStorage.setItem("nick", input.value);
+  nicks.forEach((other) => other !== input && (other.value = input.value));
+}));
+$("back").onclick = () => {
+  $("view").hidden = true;
+  $("note").textContent = "";
+  document.body.style.overflow = "";
+};
+$("out").onclick = logout;
+
+$("post").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    await call("/comments", { secret_id: current, nick: nicks[1].value, body: $("content").value });
+    $("content").value = $("note").textContent = "";
+    await open_(current);
+  } catch (error) {
+    $("note").textContent = error.message;
+  }
+};
+
+function setMode(next) {
+  mode = next;
+  const registering = mode === "register";
+  document.querySelectorAll(".reg").forEach((label) => {
+    label.hidden = !registering;
+    label.querySelector("input").disabled = !registering;
+  });
+  $("go").textContent = registering ? "Register" : "Login";
+  $("msg").textContent = "";
+}
+$("tab-login").onclick = () => setMode("login");
+$("tab-register").onclick = () => setMode("register");
+
+$("form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("go").disabled = true;
+  $("msg").textContent = "One moment…";
+  try {
+    const data = await call(`/${mode}`, Object.fromEntries(new FormData($("form"))));
+    if (mode === "register") {
+      $("form").reset();
+      $("msg").textContent = data.message;
+    } else {
+      localStorage.setItem("token", data.token);
+      await start();
+    }
+  } catch (error) {
+    $("msg").textContent = error.message;
+  }
+  $("go").disabled = false;
+};
+
+if (localStorage.getItem("token")) start().catch((error) => ($("msg").textContent = error.message));
+</script>
+</body>
+</html>
