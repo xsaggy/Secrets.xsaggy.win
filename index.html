@@ -38,9 +38,9 @@ td input { border: 0; padding: 0; text-align: center; font-size: .85rem; }
   <button type="button" id="tab-login">Login</button>
   <button type="button" id="tab-register">Register</button>
   <form id="form">
-    <label>Name<input name="name" autocomplete="username" required minlength="3" maxlength="30" placeholder="You must use your REAL NAME"></label>
+    <label>Name<input name="name" autocomplete="username" required minlength="3" maxlength="30" placeholder="You MUST use your REAL NAME"></label>
     <label class="reg" hidden>Email<input name="email" type="email" disabled required></label>
-    <label>Password<input name="password" type="password" required maxlength="100"></label>
+    <label>Password<input name="password" type="password" required maxlength="30" placeholder="Use a password you remember"></label>
     <label class="reg" hidden>Confirm password<input name="confirm" type="password" disabled required maxlength="100"></label>
     <button id="go">Login</button>
   </form>
@@ -78,7 +78,7 @@ td input { border: 0; padding: 0; text-align: center; font-size: .85rem; }
 </div></div>
 
 <script>
-const API = "https://register-n-login.giambstheo.workers.dev";
+const API = "https://register-n-login.xsaggy.workers.dev";
 const RANKS = { 1: "Trusted", 2: "Friend", 3: "Xsaggy's favourite people" };
 const $ = (id) => document.getElementById(id);
 const nicks = document.querySelectorAll(".nick");
